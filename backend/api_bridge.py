@@ -1,0 +1,296 @@
+"""
+API Bridge for Traffic Analytics
+Provides FastAPI endpoints that use microservice2.py's advanced analytics
+while maintaining compatibility with central_server.py's expected interface.
+"""
+
+import json
+import os
+import tempfile
+from datetime import datetime
+from typing import Dict, Any, List
+
+from fastapi import FastAPI, HTTPException, Response
+from fastapi.responses import JSONResponse
+import uvicorn
+
+# Import the advanced analytics functions from microservice
+from microservice import (
+    load_homography,
+    load_tracks,
+    compute_bev_to_rectified_transform,
+    _compute_transforms,
+    _index_tracks,
+    _compute_detection_line_and_lanes,
+    _compute_metrics,
+    HOMOGRAPHY_JSON,
+    RECT_CORNERS_ORIGINAL,
+    LANE_DIVIDER_LINES
+)
+
+# Configuration
+DEFAULT_TRACK_JSON = "scai/track.json"
+
+app = FastAPI(title="Traffic Analytics API Bridge")
+
+
+def convert_metrics_to_legacy_format(metrics: Dict[str, Any], 
+                                   track_count_by_lane: Dict[int, int],
+                                   log_filename: str) -> Dict[str, Any]:
+    """
+    Convert microservice.py metrics format to the legacy format expected by central_server.py
+    """
+    
+    # Get total vehicle count and track IDs
+    total_vehicles = sum(lane.get("count", 0) for lane in metrics.get("lanes", []))
+    detected_track_ids = []
+    
+    # Collect all track IDs from detections
+    for lane in metrics.get("lanes", []):
+        for detection in lane.get("detections", []):
+            track_id = detection.get("track_id")
+            if track_id is not None and track_id not in detected_track_ids:
+                detected_track_ids.append(track_id)
+    
+    # Convert lane metrics to legacy format
+    lane_metrics = {}
+    
+    for i, lane in enumerate(metrics.get("lanes", []), 1):
+        lane_key = str(i)
+        
+        # Extract basic metrics
+        count = lane.get("count", 0)
+        avg_speed = lane.get("average_vehicle_velocity")
+        avg_speed = avg_speed if avg_speed is not None else 0.0
+        vehicle_types = lane.get("vehicle_types", {})
+        
+        # Calculate flow rate (legacy used count * 4, but we'll use the more accurate one)
+        flow_rate = lane.get("flow_rate_per_hour")
+        flow_rate = int(flow_rate) if flow_rate is not None else 0
+        if flow_rate == 0 and count > 0:
+            flow_rate = count * 4  # Fallback to legacy calculation
+            
+        # Get other metrics with proper None handling
+        avg_vehicle_length = lane.get("average_vehicle_length")
+        avg_vehicle_length = avg_vehicle_length if avg_vehicle_length is not None else 0.0
+        
+        occupancy_rate = lane.get("occupancy_rate")
+        occupancy_rate = occupancy_rate if occupancy_rate is not None else 0.0
+        
+        vehicle_density = lane.get("vehicle_density")
+        vehicle_density = vehicle_density if vehicle_density is not None else 0.0
+        
+        avg_headway = lane.get("average_headway")
+        avg_headway = avg_headway if avg_headway is not None else 0.0
+        
+        avg_gap = lane.get("average_gap")
+        avg_gap = avg_gap if avg_gap is not None else 0.0
+        
+        # Vehicle length analysis
+        min_length = lane.get("min_vehicle_length", avg_vehicle_length)
+        max_length = lane.get("max_vehicle_length", avg_vehicle_length)
+        
+        if min_length is None:
+            min_length = avg_vehicle_length
+        if max_length is None:
+            max_length = avg_vehicle_length
+            
+        lane_metrics[lane_key] = {
+            "count": count,
+            "speed_sum": avg_speed * count if count > 0 else 0.0,
+            "vehicle_types": vehicle_types,
+            "flow_rate": flow_rate,
+            "avg_vehicle_length": avg_vehicle_length,
+            "occupancy_rate": occupancy_rate * 100.0,  # Convert to percentage
+            "vehicle_density": vehicle_density,
+            "avg_headway": avg_headway,
+            "avg_gap": avg_gap,
+            "road_occupancy": occupancy_rate * 100.0,  # Use same as occupancy_rate
+            "vehicle_length_analysis": {
+                "minimum": min_length or 0.0,
+                "average": avg_vehicle_length,
+                "maximum": max_length or 0.0
+            }
+        }
+    
+    return {
+        "total_vehicles": total_vehicles,
+        "detected_track_ids": sorted(detected_track_ids),
+        "lane_metrics": lane_metrics,
+        "log_file": log_filename
+    }
+
+
+def create_log_file(metrics: Dict[str, Any]) -> str:
+    """Create a log file similar to the legacy format for compatibility"""
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    log_filename = f"traffic_analytics_{timestamp}.log"
+    
+    with open(log_filename, 'w') as log_file:
+        # Header
+        log_file.write(f"Traffic Analytics Log - {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+        log_file.write("=" * 80 + "\n")
+        log_file.write("Generated by Advanced Traffic Analytics (microservice.py)\n")
+        log_file.write("-" * 80 + "\n")
+        
+        # Detection line info
+        det_line_y = metrics.get("detection_line_y", "Unknown")
+        lane_bounds = metrics.get("lane_bounds_x", [])
+        log_file.write(f"Detection Line Y: {det_line_y}\n")
+        log_file.write(f"Lane Boundaries: {lane_bounds}\n")
+        log_file.write("-" * 80 + "\n")
+        
+        # Per-lane details
+        for i, lane in enumerate(metrics.get("lanes", []), 1):
+            log_file.write(f"\nLANE {i}:\n")
+            log_file.write(f"  Vehicle Count: {lane.get('count', 0)}\n")
+            
+            # Safe formatting with None handling
+            flow_rate = lane.get('flow_rate_per_hour')
+            flow_rate_val = flow_rate if flow_rate is not None else 0.0
+            log_file.write(f"  Flow Rate: {flow_rate_val:.1f} vehicles/hour\n")
+            
+            avg_speed = lane.get('average_vehicle_velocity')
+            avg_speed_val = avg_speed if avg_speed is not None else 0.0
+            log_file.write(f"  Average Speed: {avg_speed_val:.2f} km/h\n")
+            
+            avg_length = lane.get('average_vehicle_length')
+            avg_length_val = avg_length if avg_length is not None else 0.0
+            log_file.write(f"  Average Vehicle Length: {avg_length_val:.2f} meters\n")
+            
+            occupancy = lane.get('occupancy_rate')
+            occ_pct = (occupancy * 100) if occupancy is not None else 0.0
+            log_file.write(f"  Occupancy Rate: {occ_pct:.1f}%\n")
+            
+            density = lane.get('vehicle_density')
+            density_val = density if density is not None else 0.0
+            log_file.write(f"  Vehicle Density: {density_val:.2f} vehicles/km\n")
+            
+            headway = lane.get('average_headway')
+            headway_val = headway if headway is not None else 0.0
+            log_file.write(f"  Average Headway: {headway_val:.2f} seconds\n")
+            
+            gap = lane.get('average_gap')
+            gap_val = gap if gap is not None else 0.0
+            log_file.write(f"  Average Gap: {gap_val:.2f} seconds\n")
+            
+            # Vehicle types
+            vehicle_types = lane.get("vehicle_types", {})
+            log_file.write(f"  Vehicle Types:\n")
+            if vehicle_types:
+                for vtype, count in vehicle_types.items():
+                    log_file.write(f"    {vtype}: {count}\n")
+            else:
+                log_file.write(f"    No vehicles detected\n")
+            
+            # Individual detections
+            detections = lane.get("detections", [])
+            log_file.write(f"  Detections ({len(detections)}):\n")
+            for det in detections:
+                track_id = det.get("track_id", "Unknown")
+                vtype = det.get("type", "Unknown")
+                timestamp = det.get("centroid_crossing_ts", 0)
+                velocity = det.get("vehicle_velocity")
+                
+                # Safe formatting for velocity and timestamp
+                velocity_val = velocity if velocity is not None else 0.0
+                timestamp_val = timestamp if timestamp is not None else 0.0
+                vel_str = f"{velocity_val:.2f}"
+                ts_str = f"{timestamp_val:.3f}"
+                log_file.write(f"    Track {track_id} | {vtype} | {vel_str} km/h | {ts_str}s\n")
+    
+    return log_filename
+
+
+def process_track_data(json_path: str) -> Dict[str, Any]:
+    """
+    Process track data using microservice.py's advanced analytics pipeline
+    """
+    try:
+        # Load homography
+        H = load_homography(HOMOGRAPHY_JSON)
+        
+        # Mock video parameters (since we don't need actual video processing for API)
+        fps = 25.0
+        out_w, out_h = 500, 700  # Target rectified dimensions
+        
+        # Compute transforms
+        A_scaled, M_scaled = _compute_transforms(H, RECT_CORNERS_ORIGINAL, out_w, out_h)
+        
+        # Build indexes from tracks
+        frame_to_items, track_colors, track_timepoints = _index_tracks(json_path, fps, A_scaled)
+        
+        # Compute detection line and lanes
+        y_det, lane_bounds = _compute_detection_line_and_lanes(M_scaled, RECT_CORNERS_ORIGINAL, out_w, out_h)
+        
+        # Compute comprehensive metrics
+        metrics = _compute_metrics(track_timepoints, y_det, lane_bounds)
+        
+        return metrics
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to process track data: {str(e)}")
+
+
+@app.get("/count")
+async def count_endpoint(json_path: str = DEFAULT_TRACK_JSON):
+    """
+    Count vehicles and analyze traffic using advanced analytics.
+    Compatible with central_server.py's expected response format.
+    """
+    try:
+        # Validate file exists
+        if not os.path.exists(json_path):
+            raise HTTPException(status_code=404, detail=f"Track data file not found: {json_path}")
+        
+        # Process track data using advanced analytics
+        metrics = process_track_data(json_path)
+        
+        # Create log file for compatibility
+        log_filename = create_log_file(metrics)
+        
+        # Count tracks by lane for legacy compatibility
+        track_count_by_lane = {}
+        for i, lane in enumerate(metrics.get("lanes", []), 1):
+            track_count_by_lane[i] = lane.get("count", 0)
+        
+        # Convert to legacy format
+        legacy_result = convert_metrics_to_legacy_format(metrics, track_count_by_lane, log_filename)
+        
+        # Return prettified JSON response
+        pretty_json = json.dumps(legacy_result, indent=2, default=str)
+        return Response(content=pretty_json, media_type="application/json")
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+
+
+@app.get("/health")
+async def health_check():
+    """Health check endpoint"""
+    return {"status": "healthy", "service": "traffic-analytics-api-bridge"}
+
+
+@app.get("/metrics/raw")
+async def get_raw_metrics(json_path: str = DEFAULT_TRACK_JSON):
+    """
+    Get raw metrics in the new microservice.py format (for debugging/development)
+    """
+    try:
+        if not os.path.exists(json_path):
+            raise HTTPException(status_code=404, detail=f"Track data file not found: {json_path}")
+        
+        metrics = process_track_data(json_path)
+        return metrics
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+
+
+if __name__ == "__main__":
+    port = int(os.getenv("MICROSERVICE_PORT", "8000"))
+    uvicorn.run("api_bridge:app", host="0.0.0.0", port=port, reload=True) 

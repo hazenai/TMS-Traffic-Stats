@@ -1,0 +1,163 @@
+# Traffic Dashboard - Root .gitignore
+
+# Operating System files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+*~
+
+# IDE and Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.project
+.settings/
+*.sublime-*
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+temp/
+tmp/
+logs/
+*.pid
+*.seed
+*.pid.lock
+
+# Environment variables
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+.coverage
+.pytest_cache/
+cover/
+
+# Virtual environments
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+.venv/
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.npm
+.node_repl_history
+*.tgz
+.yarn-integrity
+
+# Next.js
+.next/
+out/
+.vercel
+
+# Generated files and outputs
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
+output_*.mp4
+rectified_*.mp4
+debug_*.mp4
+*_output.mp4
+*_rectified.mp4
+*_debug.mp4
+
+# Traffic analytics generated files
+traffic_analytics_*.log
+vehicle_zone_detection_*.log
+server_output.json
+metrics.json
+
+# Large data files (but keep example/small ones)
+*.pkl
+*.pickle
+*.h5
+*.hdf5
+track_data_large.json
+
+# Model files
+*.pth
+*.pt
+*.onnx
+*.pb
+*.tflite
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# Documentation builds
+docs/_build/
+site/
+
+# Coverage reports
+htmlcov/
+.coverage
+.coverage.*
+
+# Backup files
+*.bak
+*.backup
+*~
+
+# Compressed files
+*.zip
+*.tar.gz
+*.rar
+*.7z
+
+# Docker
+docker-compose.override.yml
+docker-compose.*.yml
+!docker-compose.yml
+.docker/
+Dockerfile.dev
+Dockerfile.prod
+!Dockerfile
+
+# Docker volumes and build cache
+.docker-cache/
+docker-volumes/ 
