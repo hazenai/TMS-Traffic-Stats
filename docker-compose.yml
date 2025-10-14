@@ -1,0 +1,104 @@
+version: '3.8'
+
+services:
+  # MongoDB Service
+  mongodb:
+    image: mongo:7.0
+    container_name: traffic-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: trafficsecret123
+      MONGO_INITDB_DATABASE: traffic_metrics
+    volumes:
+      - mongodb_data:/data/db
+      - mongodb_config:/data/configdb
+    networks:
+      - traffic-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+  # Traffic Metrics Application
+  traffic-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: traffic-metrics-app
+    restart: unless-stopped
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    environment:
+      # WebSocket Configuration
+      WS_URL: ${WS_URL:-ws://10.1.0.45:4000/tracks}
+      
+      # Homography Configuration
+      HOMOGRAPHY_JSON: data/homography_info.json
+      
+      # Window Configuration
+      WINDOW_DURATION_MINUTES: ${WINDOW_DURATION_MINUTES:-15}
+      
+      # Storage Configuration
+      WINDOWS_DIR: data/windows
+      METRICS_DIR: data/metrics
+      SAVE_METRICS_TO_DISK: "false"
+      SAVE_WINDOWS_TO_DISK: "false"
+      
+      # Image Processing
+      IMAGE_WIDTH: ${IMAGE_WIDTH:-4096}
+      IMAGE_HEIGHT: ${IMAGE_HEIGHT:-2176}
+      OUTPUT_WIDTH: ${OUTPUT_WIDTH:-1920}
+      OUTPUT_HEIGHT: ${OUTPUT_HEIGHT:-1080}
+      
+      # MongoDB Configuration (Docker-specific)
+      MONGO_URI: mongodb://admin:trafficsecret123@mongodb:27017/?authSource=admin
+      MONGO_DATABASE: traffic_metrics
+      MONGO_COLLECTION: window_metrics
+      ENABLE_MONGODB: "true"
+      
+      # Logging
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    networks:
+      - traffic-network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # MongoDB Express (Web UI for MongoDB)
+  mongo-express:
+    image: mongo-express:latest
+    container_name: traffic-mongo-express
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    environment:
+      ME_CONFIG_MONGODB_ADMINUSERNAME: admin
+      ME_CONFIG_MONGODB_ADMINPASSWORD: trafficsecret123
+      ME_CONFIG_MONGODB_URL: mongodb://admin:trafficsecret123@mongodb:27017/
+      ME_CONFIG_BASICAUTH_USERNAME: admin
+      ME_CONFIG_BASICAUTH_PASSWORD: admin123
+    depends_on:
+      - mongodb
+    networks:
+      - traffic-network
+
+volumes:
+  mongodb_data:
+    driver: local
+  mongodb_config:
+    driver: local
+
+networks:
+  traffic-network:
+    driver: bridge
+
+
+

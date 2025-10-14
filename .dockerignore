@@ -1,0 +1,80 @@
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+*.whl
+
+# Virtual environments
+venv/
+env/
+ENV/
+.venv
+.virtualenv
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Git
+.git/
+.gitignore
+.gitattributes
+
+# Documentation (except README)
+*.md
+!README.md
+
+# Data directories (optional - exclude if you want fresh data)
+data/windows/*
+data/metrics/*
+# Keep homography_info.json
+!data/homography_info.json
+
+# Environment files
+.env.example
+example.env
+.env.docker
+.env.dev
+.env.prod
+.env.test
+
+# Debug scripts
+debug_*.py
+
+# Logs
+*.log
+logs/
+
+# OS files
+Thumbs.db
+
+# Docker files
+docker-compose.yml
+docker-compose.*.yml
+Dockerfile.dev
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# Temporary files
+*.tmp
+*.temp
+*.bak
+
+
+
+

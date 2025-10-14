@@ -1,0 +1,18 @@
+# Development override for docker-compose
+# Usage: docker-compose -f docker-compose.yml -f docker-compose.dev.yml up
+
+version: '3.8'
+
+services:
+  traffic-app:
+    environment:
+      LOG_LEVEL: DEBUG
+      WINDOW_DURATION_MINUTES: 1
+    volumes:
+      # Mount source code for live development
+      - ./src:/app/src
+      - ./data:/app/data
+
+
+
+
