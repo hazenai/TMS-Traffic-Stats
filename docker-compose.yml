@@ -26,9 +26,7 @@ services:
 
   # Traffic Metrics Application
   traffic-app:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: hazenai/traffic-metrics-app:${TRAFFIC_APP_TAG:-latest}
     container_name: traffic-metrics-app
     restart: unless-stopped
     depends_on:

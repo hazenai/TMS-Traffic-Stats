@@ -5,13 +5,14 @@ version: '3.8'
 
 services:
   traffic-app:
+    image: hazenai/traffic-metrics-app:${TRAFFIC_APP_TAG:-latest}
     environment:
       LOG_LEVEL: DEBUG
       WINDOW_DURATION_MINUTES: 1
     volumes:
-      # Mount source code for live development
-      - ./src:/app/src
-      - ./data:/app/data
+      # Optionally mount source code for live development. Uncomment during local dev.
+      # - ./src:/app/src
+      # - ./data:/app/data
 
 
 

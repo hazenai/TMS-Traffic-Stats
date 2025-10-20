@@ -34,6 +34,23 @@ open http://localhost:8081
 
 See **[DOCKER_GUIDE.md](DOCKER_GUIDE.md)** for complete Docker documentation.
 
+### Publishing to Docker Hub (CI)
+
+This repository includes a GitHub Actions workflow that builds and pushes the application image to Docker Hub when commits are pushed to `main`.
+
+1. Add the following repository secrets in GitHub: `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (or a personal access token).
+2. On push to `main`, the workflow will publish `hazenai/traffic-metrics-app:latest` and a commit-tagged image.
+
+Using the published image in docker-compose (already configured):
+
+```bash
+# Pull and start services using the public image from Docker Hub
+docker-compose pull
+docker-compose up -d
+```
+
+If you prefer to develop locally with code mounted into the container, use the dev override file and uncomment the volume mounts in `docker-compose.dev.yml`.
+
 ### Option B: Local Installation
 
 #### 1. Install Dependencies
